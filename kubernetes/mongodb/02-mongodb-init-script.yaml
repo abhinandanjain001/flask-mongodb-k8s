@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-init-script
+  namespace: flask-app
+data:
+  init-mongo.js: |
+    // Initialize MongoDB with replica set for transaction support
+    rs.initiate({
+      _id: "rs0",
+      members: [{_id: 0, host: "mongodb-0.mongodb-service.flask-app.svc.cluster.local:27017"}]
+    });
+
+    // Wait for replica set to initialize
+    sleep(2000);
+
+    // Create application database and collections
+    db = db.getSiblingDB('app_db');
+
+    // Create users collection with schema validation
+    db.createCollection("users", {
+      validator: {
+        $jsonSchema: {
+          bsonType: "object",
+          required: ["name", "email", "created_at"],
+          properties: {
+            _id: { bsonType: "objectId" },
+            name: {
+              bsonType: "string",
+              description: "User's full name"
+            },
+            email: {
+              bsonType: "string",
+              pattern: "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+              description: "User's email address"
+            },
+            phone: {
+              bsonType: "string",
+              description: "User's phone number (optional)"
+            },
+            created_at: { bsonType: "date" },
+            updated_at: { bsonType: "date" }
+          }
+        }
+      }
+    });
+
+    // Create indexes
+    db.users.createIndex({ email: 1 }, { unique: true });
+    db.users.createIndex({ created_at: 1 });
+
+    // Insert sample data
+    db.users.insertMany([
+      {
+        name: "Admin User",
+        email: "admin@example.com",
+        phone: "+1-123-456-7890",
+        created_at: new Date(),
+        updated_at: new Date()
+      },
+      {
+        name: "John Doe",
+        email: "john.doe@example.com",
+        phone: "+1-234-567-8901",
+        created_at: new Date(),
+        updated_at: new Date()
+      }
+    ]);
+
+    print("Database initialization completed successfully!");
